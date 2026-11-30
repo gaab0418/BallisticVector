@@ -12,6 +12,9 @@ on:
     branches:
       - staging
       - main
+    # Mudar so o rollback nao publica release: a tag v<VERSION> ja existiria.
+    paths-ignore:
+      - '.github/workflows/rollback.yml'
   # Valida e exporta em qualquer branch, mas o job `publish` so roda em
   # staging e main, entao um disparo manual noutra branch nao publica nada.
   workflow_dispatch:

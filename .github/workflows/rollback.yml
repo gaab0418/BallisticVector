@@ -1,0 +1,80 @@
+name: Rollback
+
+# Volta a versao oficial (selo "Latest") para uma baseline anterior - PGC 6.4.
+#
+# Actions -> Rollback -> Run workflow -> informe a tag (ex.: v0.7.0).
+#
+# NAO recompila: a baseline e a propria Release daquela tag, com os binarios
+# ja anexados pelo deploy.yml. O codigo da `main` tambem nao muda: so a
+# versao oficial volta. Depois, corrija a `main` com um revert ou um fix via PR.
+#
+# Passa pelo mesmo gate de aprovacao do Environment `production`.
+# Baseado em docs/aulas/modelos/rollback-modelo.yml (ONGConecta), adaptado:
+# aqui o pacote sao o .exe e o .x86_64 (nao ha .zip) e a fila e a do deploy.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da versao oficial (ex.: v0.7.0)'
+        required: true
+        type: string
+
+# Mesma fila do deploy.yml (`deploy-<ref>`): nunca roda junto com um deploy.
+concurrency:
+  group: deploy-refs/heads/main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  rollback:
+    name: Rollback para ${{ inputs.tag }}
+    # Roda so a partir da main: e ela que define o fluxo aprovado.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ inputs.tag }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Passa pelo ambiente, nunca interpolado no script (evita injecao).
+      TAG: ${{ inputs.tag }}
+    steps:
+      # So tags de release (vX.Y.Z): rc e pre-release nunca viram "Latest".
+      - name: Validar a tag
+        run: |
+          set -euo pipefail
+          if ! [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag invalida: use o formato vX.Y.Z (recebido: '${TAG}')."
+            exit 1
+          fi
+
+      # Garante que existe uma baseline publicada, com os dois binarios.
+      - name: Validar a Release da tag
+        run: |
+          set -euo pipefail
+          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" \
+            --json isDraft,isPrerelease,assets > release.json
+          cat release.json
+
+          jq -e '(.isDraft | not) and (.isPrerelease | not)' release.json >/dev/null \
+            || { echo "::error::${TAG} e rascunho ou pre-release."; exit 1; }
+
+          for arquivo in PAC_BallisticVector.exe PAC_BallisticVector.x86_64; do
+            jq -e --arg n "${arquivo}" 'any(.assets[]; .name == $n)' release.json >/dev/null \
+              || { echo "::error::A Release ${TAG} nao tem o binario ${arquivo}."; exit 1; }
+          done
+
+      - name: Marcar a Release como a versao oficial (Latest)
+        run: gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --latest
+
+      # Trilha de auditoria (PGC 10.3).
+      - name: Registrar no resumo
+        run: |
+          {
+            echo "## Rollback executado"
+            echo "- Versao oficial agora: **${TAG}**"
+            echo "- Solicitado por: @${GITHUB_ACTOR}"
+            echo "- Proximo passo: abrir uma Issue com o motivo e corrigir a main (revert ou fix via PR)."
+          } >> "$GITHUB_STEP_SUMMARY"
