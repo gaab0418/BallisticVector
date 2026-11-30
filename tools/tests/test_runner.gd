@@ -82,6 +82,7 @@ func _run() -> void:
 	await _test_buttons()
 	await _test_war_map_objective()
 	_test_save_roundtrip()
+	_test_buy_cosmetic()
 	_test_ada_intro()
 	await _test_ada_in_arena()
 	_test_text_tone()
@@ -571,6 +572,29 @@ func _test_save_roundtrip() -> void:
 		_fail("kit de emergencia nao apareceu sem municao e sem ouro")
 	g.reset_progress()
 	print("ok: salvar, carregar e kit de emergencia")
+
+
+## Regra da oficina: so se compra o que existe no catalogo. Um id invalido
+## nao pode virar item "comprado" de graca nem entrar no save.
+func _test_buy_cosmetic() -> void:
+	var g = root.get_node("Global")
+	var falhas_antes := failures.size()
+	g.reset_progress()
+	g.brass = 1000
+	if g.buy_cosmetic("item_que_nao_existe"):
+		_fail("a oficina vendeu um item que nao existe no catalogo")
+	if g.owned.has("item_que_nao_existe"):
+		_fail("item inexistente entrou em owned")
+	if g.brass != 1000 or g.achievements.has("workshop"):
+		_fail("compra recusada mexeu no latao ou deu o selo da oficina")
+	if not g.buy_cosmetic("camo_snow") or g.brass != 850 or not g.owned.has("camo_snow"):
+		_fail("compra valida (camo_snow, 150) nao funcionou")
+	g.brass = 0
+	if g.buy_cosmetic("camo_jungle"):
+		_fail("a oficina vendeu sem latao suficiente")
+	g.reset_progress()
+	if failures.size() == falhas_antes:
+		print("ok: oficina recusa item inexistente")
 
 
 # ── 7. Falas da Ada ──────────────────────────────────────────────────
