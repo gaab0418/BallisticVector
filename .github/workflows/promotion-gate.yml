@@ -9,6 +9,9 @@ name: Promotion Gate
 #
 # Em PRs para main, tambem confirma que a tag v<VERSION> ainda nao existe, para
 # o esquecimento do bump aparecer no PR e nao so no deploy, depois do merge.
+# A exigencia so vale se o PR muda algo que entra no build: mudar apenas
+# .github/, docs/ ou *.md nao publica release (o deploy.yml ignora esses
+# caminhos), entao nao pede versao nova.
 on:
   pull_request:
     branches:
@@ -27,6 +30,10 @@ jobs:
       - name: Checkout
         if: github.base_ref == 'main'
         uses: actions/checkout@v7
+        with:
+          # O merge simulado tem a main como 1o pai: precisa de 2 commits para
+          # listar os arquivos que o PR altera.
+          fetch-depth: 2
 
       - name: Validar origem do PR
         env:
@@ -63,6 +70,23 @@ jobs:
         if: github.base_ref == 'main'
         run: |
           set -euo pipefail
+
+          # Caminhos que nao entram no build: mesma lista do paths-ignore do deploy.yml.
+          # Laco em vez de `grep -q` em pipeline: com pipefail, o SIGPIPE do
+          # grep encerrado cedo inverteria o resultado.
+          publica=false
+          while IFS= read -r arquivo; do
+            case "${arquivo}" in
+              '' | .github/* | docs/* | *.md) ;;
+              *) publica=true ;;
+            esac
+          done < <(git diff --name-only HEAD^1 HEAD)
+
+          if [ "${publica}" = 'false' ]; then
+            echo 'PR so muda .github/, docs/ ou *.md: nao publica release, VERSION fica como esta.'
+            exit 0
+          fi
+
           versao="$(tr -d '[:space:]' < VERSION)"
           if ! [[ "${versao}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::VERSION deve ser X.Y.Z (encontrado: '${versao}')."

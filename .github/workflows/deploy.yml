@@ -12,9 +12,12 @@ on:
     branches:
       - staging
       - main
-    # Mudar so o rollback nao publica release: a tag v<VERSION> ja existiria.
+    # Mudar so CI, docs ou README nao publica release (nada disso entra no
+    # build, e a tag v<VERSION> ja existiria). Mesma lista do promotion-gate.yml.
     paths-ignore:
-      - '.github/workflows/rollback.yml'
+      - '.github/**'
+      - 'docs/**'
+      - '**.md'
   # Valida e exporta em qualquer branch, mas o job `publish` so roda em
   # staging e main, entao um disparo manual noutra branch nao publica nada.
   workflow_dispatch:
