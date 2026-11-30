@@ -382,9 +382,13 @@ func owns(item_id: String) -> bool:
 	return owned.has(item_id) or CosmeticsData.item(item_id).get("price", 1) == 0
 
 
-## Compra um item da oficina; devolve false se nao tem latao.
+## Compra um item da oficina; devolve false se o item nao existe no catalogo
+## ou se nao tem latao.
 func buy_cosmetic(item_id: String) -> bool:
-	var price: int = CosmeticsData.item(item_id).get("price", 0)
+	var item: Dictionary = CosmeticsData.item(item_id)
+	if item.is_empty():
+		return false
+	var price: int = item.get("price", 0)
 	if owns(item_id):
 		return true
 	if brass < price:
